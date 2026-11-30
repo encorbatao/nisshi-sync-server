@@ -94,6 +94,7 @@ is to the server.
 | POST | `/api/sync` | Bearer | `{records:[EncryptedRecord]}` | Upsert (LWW) |
 | POST | `/api/sync/purge` | Bearer | `{records:[{kind,id}]}` | Hard-delete |
 | DELETE | `/api/account` | Bearer | — | Hard-delete the account and all its records; returns `{deleted, records}` |
+| POST | `/api/maplink` | Bearer | `{url}` | Follow a short map link's redirects; returns `{urls}` |
 | GET  | `/api/health` | — | — | Liveness |
 
 `EncryptedRecord = {kind, id, updated_at, deleted, payload, v}` — `payload` is a
@@ -107,6 +108,17 @@ re-enrolling the same account with the same secret returns a token with
 `created:false`. Re-enrolling an existing account id with a *different* secret is
 `409 {error:"Account exists with a different secret"}`.
 
+### Map link
+
+Short map links (`maps.apple/p/…`, which is all Apple Maps shares since iOS 26,
+and `maps.app.goo.gl/…`) carry no coordinates, and a browser can't see where they
+redirect. `/api/maplink` follows the redirects for the web client and returns every
+URL it passed through, in order; the client reads the place from them. Only
+`maps.app.goo.gl`, `goo.gl`, `g.co`, `maps.apple`, `apple.co`, `maps.apple.com` and
+`maps.google.com` are contacted, over HTTPS on the default port, at most 5 hops; a
+redirect anywhere else is returned without being fetched. Anything but a short link
+is `400`; a first hop that fails is `502`.
+
 ### Sync cursor
 
 `since` is the server-assigned `seq` — a monotonic counter, not a timestamp — so a
@@ -116,8 +128,10 @@ next sync.
 
 ## Security notes
 
-- The server makes no outbound requests, so there is no third party to leak to.
-- Auth endpoints (`/api/enroll`, `/api/login`) are rate-limited. Secret and token
+- The server's only outbound requests are `/api/maplink`'s, to the map hosts
+  above. That endpoint sees the link a user pastes (so the place), unlike the
+  encrypted records; it stores and logs neither the link nor the result.
+- Auth endpoints (`/api/enroll`, `/api/login`) and `/api/maplink` are rate-limited. Secret and token
   comparisons are constant-time.
 - The server never holds the content key and cannot decrypt any `payload`.
 
