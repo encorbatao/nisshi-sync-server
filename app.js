@@ -96,6 +96,9 @@ function createApp({ db, stmts, config }) {
   const authLimiter = config.disableRateLimit
     ? noLimit
     : rateLimit({ windowMs: 15 * 60 * 1000, max: 20, standardHeaders: true, legacyHeaders: false,
+        // Only failed attempts count. Clients sign in on every sync, so counting successes
+        // locked real users out; the limit exists to stop guessing, and guesses fail.
+        skipSuccessfulRequests: true,
         message: { error: "Too many attempts, try again later" } });
   // Each map-link request makes up to MAX_MAP_HOPS outbound requests.
   const mapLinkLimiter = config.disableRateLimit

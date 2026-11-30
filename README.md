@@ -131,7 +131,7 @@ next sync.
 - The server's only outbound requests are `/api/maplink`'s, to the map hosts
   above. That endpoint sees the link a user pastes (so the place), unlike the
   encrypted records; it stores and logs neither the link nor the result.
-- Auth endpoints (`/api/enroll`, `/api/login`) and `/api/maplink` are rate-limited. Secret and token
+- Auth endpoints (`/api/enroll`, `/api/login`) and `/api/maplink` are rate-limited; for enroll and login only *failed* attempts count (20 per 15 minutes per address), since clients sign in on every sync. Secret and token
   comparisons are constant-time.
 - The server never holds the content key and cannot decrypt any `payload`.
 
