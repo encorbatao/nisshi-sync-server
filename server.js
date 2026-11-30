@@ -19,6 +19,8 @@ const RECORD_KINDS_FILE = process.env.RECORD_KINDS_FILE || path.join(__dirname, 
 const ENROLLMENT_SECRET = process.env.ENROLLMENT_SECRET || "";
 const TOKEN_SECRET      = process.env.TOKEN_SECRET || "";
 const TOKEN_TTL_MS      = 30 * 24 * 60 * 60 * 1000;                       // 30 days
+// Browser origins allowed to call the API (comma-separated, exact match). Empty = none.
+const CORS_ORIGINS      = (process.env.CORS_ORIGINS || "").split(",").map((o) => o.trim()).filter(Boolean);
 
 if (!ENROLLMENT_SECRET || !TOKEN_SECRET) {
   console.error("FATAL: ENROLLMENT_SECRET and TOKEN_SECRET must be set (see .env.example).");
@@ -38,12 +40,13 @@ const app = createApp({
   db, stmts,
   config: {
     tokenSecret: TOKEN_SECRET, enrollmentSecret: ENROLLMENT_SECRET,
-    tokenTtlMs: TOKEN_TTL_MS, validKinds,
+    tokenTtlMs: TOKEN_TTL_MS, validKinds, corsOrigins: CORS_ORIGINS,
   },
 });
 
 app.listen(PORT, HOST, () => {
   console.log(`Nisshi Sync Server listening on ${HOST}:${PORT}`);
   console.log(`[db] ${DB_PATH}`);
+  console.log(`[cors] ${CORS_ORIGINS.length ? CORS_ORIGINS.join(", ") : "no browser origins allowed"}`);
   console.log(`[record-kinds] ${validKinds.size} kinds from ${RECORD_KINDS_FILE}`);
 });

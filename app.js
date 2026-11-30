@@ -57,6 +57,24 @@ function createApp({ db, stmts, config }) {
   });
   if (!config.quiet) app.use((req, _res, next) => { console.log(`${nowISO()} ${req.method} ${req.path}`); next(); });
 
+  // CORS for browser clients (the web app) on explicitly listed origins only; exact
+  // string match, no wildcard, no credentials. Native clients send no Origin header
+  // and are unaffected. Sits before the rate limiter so a 429 still reaches the page.
+  const corsOrigins = new Set(config.corsOrigins || []);
+  if (corsOrigins.size > 0) {
+    app.use((req, res, next) => {
+      res.append("Vary", "Origin");
+      const origin = req.headers.origin;
+      if (!origin || !corsOrigins.has(origin)) return next();
+      res.setHeader("Access-Control-Allow-Origin", origin);
+      if (req.method !== "OPTIONS") return next();
+      res.setHeader("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS");
+      res.setHeader("Access-Control-Allow-Headers", "Authorization, Content-Type");
+      res.setHeader("Access-Control-Max-Age", "600");
+      res.status(204).end();
+    });
+  }
+
   const noLimit = (_req, _res, next) => next();
   // Every route: a generous per-IP ceiling against floods (unauthenticated included).
   const globalLimiter = config.disableRateLimit
