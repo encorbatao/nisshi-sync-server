@@ -82,6 +82,7 @@ is to the server.
 | `ENROLLMENT_SECRET` | **yes** | — | Shared join code |
 | `TOKEN_SECRET` | **yes** | — | HMAC signing key for session tokens |
 | `RECORD_KINDS_FILE` | no | `./record-kinds.txt` | Allowlist of accepted record kinds |
+| `CORS_ORIGINS` | no | *(none)* | Comma-separated browser origins allowed to call the API, e.g. `https://web.nisshi.app`. Exact match, no wildcard, no credentials. Native apps send no `Origin` and don't need it. |
 
 ## API
 

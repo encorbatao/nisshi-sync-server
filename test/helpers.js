@@ -12,7 +12,7 @@ function tempDbPath() {
   return path.join(dir, "vault.db");
 }
 
-async function startApp() {
+async function startApp(extraConfig = {}) {
   const { db, stmts } = initDb(tempDbPath());
   const app = createApp({
     db, stmts,
@@ -23,6 +23,7 @@ async function startApp() {
       disableRateLimit: true,
       quiet: true,
       validKinds: VALID_KINDS,
+      ...extraConfig,
     },
   });
   const server = await new Promise((resolve) => { const s = app.listen(0, () => resolve(s)); });
