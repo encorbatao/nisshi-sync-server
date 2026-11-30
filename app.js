@@ -19,10 +19,22 @@ const isValidAccountId = (s) => typeof s === "string" && /^[A-Za-z0-9_-]{16,128}
 const isValidSecret    = (s) => typeof s === "string" && s.length >= 16 && s.length <= 512;
 const isValidId        = (s) => typeof s === "string" && s.length > 0 && s.length <= 200;
 
+// Short map links (all Apple Maps shares since iOS 26, Google's maps.app.goo.gl)
+// carry no coordinates, and a browser can't see where they redirect. /api/maplink
+// follows them for the web client. Only these hosts are ever contacted: a redirect
+// anywhere else is reported, not fetched, so the server can't be aimed at an
+// arbitrary host.
+const SHORT_MAP_HOSTS = new Set(["maps.app.goo.gl", "goo.gl", "g.co", "maps.apple", "apple.co"]);
+const MAP_HOSTS = new Set([...SHORT_MAP_HOSTS, "maps.apple.com", "maps.google.com"]);
+const MAX_MAP_HOPS = 5;
+const mapHost = (u) => u.protocol === "https:" && !u.port && !u.username && !u.password
+  ? u.hostname.toLowerCase().replace(/^www\./, "") : null;
+
 // Build the Express app from injected dependencies. No `listen`, so tests boot it
 // on an ephemeral port.
 function createApp({ db, stmts, config }) {
   const { tokenSecret, enrollmentSecret, tokenTtlMs } = config;
+  const fetchImpl = config.fetch || fetch;
 
   const signToken = (accountId, ttlMs = tokenTtlMs) => {
     const payload = b64url(JSON.stringify({ aid: accountId, exp: Date.now() + ttlMs }));
@@ -85,6 +97,11 @@ function createApp({ db, stmts, config }) {
     ? noLimit
     : rateLimit({ windowMs: 15 * 60 * 1000, max: 20, standardHeaders: true, legacyHeaders: false,
         message: { error: "Too many attempts, try again later" } });
+  // Each map-link request makes up to MAX_MAP_HOPS outbound requests.
+  const mapLinkLimiter = config.disableRateLimit
+    ? noLimit
+    : rateLimit({ windowMs: 15 * 60 * 1000, max: 30, standardHeaders: true, legacyHeaders: false,
+        message: { error: "Too many requests, slow down" } });
   app.use(globalLimiter);
 
   // Bodies are parsed per route, never globally: enroll/login only need a few hundred
@@ -207,6 +224,34 @@ function createApp({ db, stmts, config }) {
     });
     tx();
     res.json({ deleted: true, records });
+  });
+
+  // ── Map link ────────────────────────────────────────────────────────────────
+  // Follows a short map link's redirects and returns every URL passed through, in
+  // order; the client reads the place from them. Nothing is stored or logged.
+  app.post("/api/maplink", mapLinkLimiter, requireAuth, smallJson, async (req, res) => {
+    const raw = req.body?.url;
+    let url;
+    try { url = typeof raw === "string" && raw.length <= 2048 ? new URL(raw) : null; } catch { url = null; }
+    if (!url || !SHORT_MAP_HOSTS.has(mapHost(url)))
+      return res.status(400).json({ error: "Not a short map link" });
+
+    const urls = [];
+    for (let hop = 0; hop < MAX_MAP_HOPS && MAP_HOSTS.has(mapHost(url)); hop++) {
+      let r;
+      try {
+        r = await fetchImpl(url.href, { redirect: "manual", signal: AbortSignal.timeout(5000) });
+      } catch {
+        if (urls.length) break;
+        return res.status(502).json({ error: "Couldn’t reach the link’s server" });
+      }
+      await r.body?.cancel().catch(() => {});
+      const location = r.status >= 300 && r.status < 400 ? r.headers.get("location") : null;
+      if (!location) break;
+      try { url = new URL(location, url); } catch { break; }
+      urls.push(url.href);
+    }
+    res.json({ urls });
   });
 
   app.get("/api/health", (_req, res) => res.json({ ok: true }));
